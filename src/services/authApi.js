@@ -49,7 +49,10 @@ async function request(path, options = {}) {
     const detail = Array.isArray(data.detail)
       ? data.detail.map((issue) => issue.msg).join(', ')
       : data.detail;
-    throw new Error(detail || `Request failed (HTTP ${response.status}).`);
+    const error = new Error(detail || `Request failed (HTTP ${response.status}).`);
+    // Callers need the status to tell "token rejected" (401) from "backend unavailable".
+    error.status = response.status;
+    throw error;
   }
   return data;
 }
@@ -74,9 +77,9 @@ export function getCurrentUser(token) {
   });
 }
 
-export function readAuthSession() {
+function parseSession(raw) {
   try {
-    const value = JSON.parse(sessionStorage.getItem(AUTH_SESSION_KEY));
+    const value = JSON.parse(raw);
     if (
       typeof value?.access_token === 'string' &&
       value.access_token.length > 0 &&
@@ -84,15 +87,56 @@ export function readAuthSession() {
     )
       return value;
   } catch {
-    // An invalid or unavailable session should require signing in again.
+    // An invalid session should require signing in again.
+  }
+  return null;
+}
+
+// The session lives in localStorage so it survives closing the browser.
+// (It used to be sessionStorage, which the browser wipes on close.)
+export function readAuthSession() {
+  try {
+    const stored = parseSession(window.localStorage.getItem(AUTH_SESSION_KEY));
+    if (stored) return stored;
+  } catch {
+    // localStorage unavailable — fall through to the legacy location.
+  }
+
+  // Sessions saved by older builds are in sessionStorage; move them over once.
+  try {
+    const legacy = parseSession(window.sessionStorage.getItem(AUTH_SESSION_KEY));
+    if (legacy) {
+      try {
+        window.localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(legacy));
+        window.sessionStorage.removeItem(AUTH_SESSION_KEY);
+      } catch {
+        // Keep the legacy copy so this tab stays signed in.
+      }
+      return legacy;
+    }
+  } catch {
+    // Neither store is readable; the user signs in again.
   }
   return null;
 }
 
 export function saveAuthSession(session) {
-  sessionStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+  const value = JSON.stringify(session);
+  try {
+    window.localStorage.setItem(AUTH_SESSION_KEY, value);
+    window.sessionStorage.removeItem(AUTH_SESSION_KEY);
+  } catch {
+    // localStorage blocked or full: keep at least this tab signed in.
+    window.sessionStorage.setItem(AUTH_SESSION_KEY, value);
+  }
 }
 
 export function clearAuthSession() {
-  sessionStorage.removeItem(AUTH_SESSION_KEY);
+  for (const store of ['localStorage', 'sessionStorage']) {
+    try {
+      window[store].removeItem(AUTH_SESSION_KEY);
+    } catch {
+      // Nothing more to clear if the store is unavailable.
+    }
+  }
 }

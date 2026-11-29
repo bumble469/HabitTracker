@@ -33,6 +33,7 @@ beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
   sessionStorage.clear();
+  localStorage.clear();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -42,6 +43,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   sessionStorage.clear();
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -108,7 +110,8 @@ describe('AuthPage', () => {
         }),
       })
     );
-    expect(JSON.parse(sessionStorage.getItem(AUTH_SESSION_KEY))).toEqual(session);
+    expect(JSON.parse(localStorage.getItem(AUTH_SESSION_KEY))).toEqual(session);
+    expect(sessionStorage.getItem(AUTH_SESSION_KEY)).toBeNull();
     expect(onAuthenticated).toHaveBeenCalledWith(session);
   });
 
