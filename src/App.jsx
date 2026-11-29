@@ -48,6 +48,7 @@ import { isEligibleDay, parseDateKey } from './utils/insights';
 import { APP_URL, HOME_URL, replacePage, resolvePage } from './utils/routes';
 import { buildActivitySummary } from './utils/activity';
 import './stitch-theme.css';
+import { syncPushSubscription } from './services/pushApi';
 
 const StatisticsDashboard = lazy(
   () => import('./components/StatisticsDashboard')
@@ -101,8 +102,8 @@ function AccountApp({ testingRoute }) {
         saveAuthSession(nextSession);
         setSession(nextSession);
       })
-      .catch(() => {
-        if (active) {
+      .catch((error) => {
+        if (active && error?.status === 401) {
           clearAuthSession();
           setSession((current) =>
             current?.access_token === accessToken ? null : current
@@ -184,6 +185,13 @@ function HabitTrackerApp({ session, testingRoute, onSessionUpdated, onLogout }) 
       active = false;
     };
   }, [session.access_token, reloadToken]);
+  
+  useEffect(() => {
+    syncPushSubscription(session.access_token).catch((error) =>
+      console.warn('Push re-sync skipped:', error.message)
+    );
+  }, [session.access_token]);
+  
   const predictions = usePredictions({
     token: session.access_token,
     habits,
