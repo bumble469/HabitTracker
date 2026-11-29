@@ -1,10 +1,6 @@
 import './SupportingPages.css';
 import { useEffect, useState } from 'react';
-import {
-  enablePush,
-  getPushStatus,
-  sendPushTest,
-} from '../services/pushApi';
+import { enablePush, getBrowserPushState, getPushStatus, sendPushTest } from '../services/pushApi';
 
 function SettingsPanel({
   token,
@@ -14,6 +10,7 @@ function SettingsPanel({
   const [pushMessage, setPushMessage] = useState('');
   const [pushBusy, setPushBusy] = useState(false);
   const [pushStatus, setPushStatus] = useState(null);
+  const [browserState, setBrowserState] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -23,6 +20,9 @@ function SettingsPanel({
       })
       .catch((error) => {
         if (active) setPushMessage(error.message);
+      });
+      getBrowserPushState().then((state) => {
+        if (active) setBrowserState(state);
       });
     return () => {
       active = false;
@@ -35,6 +35,7 @@ function SettingsPanel({
     try {
       await enablePush(token);
       setPushStatus(await getPushStatus(token));
+      setBrowserState(await getBrowserPushState());
       setPushMessage('This browser is subscribed to notifications.');
     } catch (error) {
       setPushMessage(error.message);
@@ -105,11 +106,15 @@ function SettingsPanel({
       <section className="settings-section">
         <h2>Browser notifications</h2>
         <p className="muted" role="status">
-          {pushStatus === null
-            ? 'Checking browser subscription…'
-            : pushStatus.subscriptions > 0
-              ? `Enabled on ${pushStatus.subscriptions} browser(s).`
-              : 'This browser is not subscribed yet.'}
+            {browserState?.permission === 'denied'
+            ? 'Notifications are blocked for this site. Allow them in your browser settings, then reload.'
+            : browserState && !browserState.supported
+              ? 'This browser does not support web push.'
+              : pushStatus === null || browserState === null
+                ? 'Checking browser subscription…'
+                : browserState.subscribed && pushStatus.subscriptions > 0
+                  ? 'Notifications are on for this browser.'
+                  : 'This browser is not subscribed yet.'}
         </p>
         <button
           type="button"

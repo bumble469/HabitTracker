@@ -7,6 +7,9 @@ import DataExport from './DataExport';
 
 vi.mock('../services/pushApi', () => ({
   getPushStatus: vi.fn().mockResolvedValue({ subscriptions: 0 }),
+  getBrowserPushState: vi
+    .fn()
+    .mockResolvedValue({ supported: true, permission: 'default', subscribed: false }),
   enablePush: vi.fn().mockResolvedValue(undefined),
   sendPushTest: vi.fn().mockResolvedValue({ sent: 1 }),
 }));
